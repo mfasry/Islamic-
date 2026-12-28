@@ -1,0 +1,554 @@
+name: Build app
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Create Android project
+        run: |
+          mkdir -p android/app/src/main/java/lk/thozhugai/app android/app/src/main/assets android/app/src/main/res/raw android/app/src/main/res/drawable
+          cp index.html android/app/src/main/assets/index.html
+          if [ -f adhan.mp3 ]; then cp adhan.mp3 android/app/src/main/res/raw/adhan.mp3; fi
+          cd android
+          cat > settings.gradle <<'END'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          END
+          cat > build.gradle <<'END'
+          plugins { id 'com.android.application' version '8.10.1' apply false }
+          END
+          cat > app/build.gradle <<'END'
+          plugins { id 'com.android.application' }
+          android {
+            namespace 'lk.thozhugai.app'
+            compileSdk 36
+            defaultConfig {
+              applicationId 'lk.fasco.thozhugai'
+              minSdk 26
+              targetSdk 36
+              versionCode Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
+              versionName '4.0'
+            }
+            signingConfigs {
+              release {
+                storeFile file('upload.jks')
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias 'upload'
+                keyPassword System.getenv('KEYSTORE_PASSWORD')
+              }
+            }
+            buildTypes { release { signingConfig signingConfigs.release } }
+          }
+          END
+          cat > app/src/main/res/drawable/icon.xml <<'END'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+            <path android:fillColor="#0C3B3A" android:pathData="M0,0h108v108h-108z"/>
+            <path android:fillColor="#F4C259" android:pathData="M66,22a32,32 0,1 0,20 52a27,27 0,0 1,-20 -52z"/>
+            <path android:fillColor="#EAFAF4" android:pathData="M68,42l3,8l8,0l-6,5l2,8l-7,-5l-7,5l2,-8l-6,-5l8,0z"/>
+          </vector>
+          END
+          cat > app/src/main/AndroidManifest.xml <<'END'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+            <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+            <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+            <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+            <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+            <uses-permission android:name="android.permission.WAKE_LOCK"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+            <application android:label="தொழுகை நேரம்" android:icon="@drawable/icon" android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+              <receiver android:name=".AlarmReceiver" android:exported="false"/>
+              <receiver android:name=".BootReceiver" android:exported="true">
+                <intent-filter>
+                  <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                  <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                  <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/>
+                </intent-filter>
+              </receiver>
+              <service android:name=".AdhanService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
+            </application>
+          </manifest>
+          END
+          cat > app/src/main/java/lk/thozhugai/app/MainActivity.java <<'END'
+          package lk.thozhugai.app;
+
+          import android.Manifest;
+          import android.app.Activity;
+          import android.content.pm.PackageManager;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.provider.Settings;
+          import android.graphics.Color;
+          import android.graphics.Insets;
+          import android.view.View;
+          import android.view.WindowInsets;
+          import android.view.WindowInsetsController;
+          import android.widget.FrameLayout;
+          import android.content.res.Configuration;
+          import android.hardware.GeomagneticField;
+          import android.hardware.Sensor;
+          import android.hardware.SensorEvent;
+          import android.hardware.SensorEventListener;
+          import android.hardware.SensorManager;
+          import android.location.Location;
+          import android.location.LocationListener;
+          import android.location.LocationManager;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.WebView;
+
+          public class MainActivity extends Activity implements SensorEventListener {
+            private boolean compassOn;
+            private float declination;
+            private long lastHeading;
+            private double sx, sy;
+            private boolean first = true;
+            private float[] gravity, magnet;
+            private FrameLayout root;
+            private int accuracy = SensorManager.SENSOR_STATUS_ACCURACY_HIGH;
+            private WebView web;
+            private final Handler main = new Handler(Looper.getMainLooper());
+            private LocationListener listener;
+
+            @Override protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              web = new WebView(this);
+              web.getSettings().setJavaScriptEnabled(true);
+              web.getSettings().setDomStorageEnabled(true);
+              web.addJavascriptInterface(this, "Android");
+              web.getSettings().setUseWideViewPort(true);
+              web.getSettings().setSupportZoom(false);
+              web.getSettings().setTextZoom(Math.min(web.getSettings().getTextZoom(), 115));
+              web.setHorizontalScrollBarEnabled(false);
+              web.loadUrl("file:///android_asset/index.html");
+              root = new FrameLayout(this);
+              root.addView(web);
+              if (Build.VERSION.SDK_INT >= 30) {
+                root.setOnApplyWindowInsetsListener((v, in) -> {
+                  Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                  v.setPadding(i.left, i.top, i.right, i.bottom);
+                  return WindowInsets.CONSUMED;
+                });
+              }
+              setContentView(root);
+              if (Build.VERSION.SDK_INT >= 33) {
+                requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+              }
+            }
+
+            @JavascriptInterface public boolean isDark() {
+              return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                  == Configuration.UI_MODE_NIGHT_YES;
+            }
+
+            @JavascriptInterface public void compass(boolean on, double lat, double lng) {
+              runOnUiThread(() -> {
+                compassOn = on;
+                declination = new GeomagneticField((float) lat, (float) lng, 0, System.currentTimeMillis()).getDeclination();
+                if (on) startCompass(); else stopCompass();
+              });
+            }
+
+            private void startCompass() {
+              SensorManager sm = (SensorManager) getSystemService(SENSOR_SERVICE);
+              sm.unregisterListener(this);
+              first = true;
+              gravity = null;
+              magnet = null;
+              Sensor s = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+              if (s == null) s = sm.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR);
+              if (s != null) {
+                sm.registerListener(this, s, SensorManager.SENSOR_DELAY_GAME);
+                return;
+              }
+              Sensor a = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+              Sensor m = sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
+              if (a != null && m != null) {
+                sm.registerListener(this, a, SensorManager.SENSOR_DELAY_GAME);
+                sm.registerListener(this, m, SensorManager.SENSOR_DELAY_GAME);
+              }
+            }
+
+            private void stopCompass() {
+              ((SensorManager) getSystemService(SENSOR_SERVICE)).unregisterListener(this);
+            }
+
+            @Override public void onSensorChanged(SensorEvent e) {
+              float[] m = new float[9];
+              int type = e.sensor.getType();
+              if (type == Sensor.TYPE_ACCELEROMETER) {
+                gravity = smooth(gravity, e.values);
+                return;
+              }
+              if (type == Sensor.TYPE_MAGNETIC_FIELD) {
+                magnet = smooth(magnet, e.values);
+                if (gravity == null || !SensorManager.getRotationMatrix(m, null, gravity, magnet)) return;
+              } else {
+                SensorManager.getRotationMatrixFromVector(m, e.values);
+              }
+              float[] o = new float[3];
+              SensorManager.getOrientation(m, o);
+              if (Math.abs(o[1]) > 0.9) {
+                float[] r = new float[9];
+                SensorManager.remapCoordinateSystem(m, SensorManager.AXIS_X, SensorManager.AXIS_Z, r);
+                SensorManager.getOrientation(r, o);
+              }
+              if (first) { sx = Math.cos(o[0]); sy = Math.sin(o[0]); first = false; }
+              sx += 0.15 * (Math.cos(o[0]) - sx);
+              sy += 0.15 * (Math.sin(o[0]) - sy);
+              long now = System.currentTimeMillis();
+              if (now - lastHeading < 40) return;
+              lastHeading = now;
+              double heading = (Math.toDegrees(Math.atan2(sy, sx)) + declination + 720) % 360;
+              js("onHeading(" + heading + "," + (accuracy <= SensorManager.SENSOR_STATUS_UNRELIABLE) + ")");
+            }
+
+            private float[] smooth(float[] old, float[] v) {
+              if (old == null) return v.clone();
+              for (int i = 0; i < 3; i++) old[i] += 0.15f * (v[i] - old[i]);
+              return old;
+            }
+
+            @Override public void onAccuracyChanged(Sensor s, int a) {
+              if (s.getType() != Sensor.TYPE_ACCELEROMETER) accuracy = a;
+            }
+
+            @Override protected void onResume() {
+              super.onResume();
+              Alarms.restore(getApplicationContext());
+              js("window.onExact&&onExact()");
+              if (compassOn) startCompass();
+            }
+
+            @Override protected void onPause() {
+              stopCompass();
+              super.onPause();
+            }
+
+            @JavascriptInterface public void setDark(boolean dark) {
+              runOnUiThread(() -> {
+                root.setBackgroundColor(Color.parseColor(dark ? "#081513" : "#eef3f1"));
+                if (Build.VERSION.SDK_INT >= 30) {
+                  int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                      | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                  WindowInsetsController c = getWindow().getInsetsController();
+                  if (c != null) c.setSystemBarsAppearance(dark ? 0 : light, light);
+                }
+              });
+            }
+
+            @JavascriptInterface public boolean canExact() {
+              return Alarms.canExact(getApplicationContext());
+            }
+
+            @JavascriptInterface public void allowExact() {
+              if (Build.VERSION.SDK_INT >= 31) {
+                runOnUiThread(() -> startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    Uri.parse("package:" + getPackageName()))));
+              }
+            }
+
+            @JavascriptInterface public void schedule(String json) {
+              Alarms.save(getApplicationContext(), json);
+            }
+
+            @JavascriptInterface public void test() {
+              Alarms.test(getApplicationContext());
+            }
+
+            @JavascriptInterface public void locate() {
+              runOnUiThread(() -> {
+                if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                  requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                      Manifest.permission.ACCESS_COARSE_LOCATION}, 2);
+                } else {
+                  findLocation();
+                }
+              });
+            }
+
+            @Override public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+              if (code != 2) return;
+              for (int r : results) {
+                if (r == PackageManager.PERMISSION_GRANTED) { findLocation(); return; }
+              }
+              js("onLocationError()");
+            }
+
+            private void findLocation() {
+              final LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+              stopListening();
+              listener = new LocationListener() {
+                @Override public void onLocationChanged(Location l) { stopListening(); send(l); }
+                @Override public void onStatusChanged(String p, int s, Bundle e) {}
+                @Override public void onProviderEnabled(String p) {}
+                @Override public void onProviderDisabled(String p) {}
+              };
+              for (String p : new String[]{LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER}) {
+                try { lm.requestLocationUpdates(p, 0, 0, listener, Looper.getMainLooper()); }
+                catch (SecurityException | IllegalArgumentException ignored) {}
+              }
+              final LocationListener current = listener;
+              main.postDelayed(() -> {
+                if (listener != current) return;
+                stopListening();
+                for (String p : lm.getProviders(true)) {
+                  try {
+                    Location l = lm.getLastKnownLocation(p);
+                    if (l != null) { send(l); return; }
+                  } catch (SecurityException ignored) {}
+                }
+                js("onLocationError()");
+              }, 20000);
+            }
+
+            private void stopListening() {
+              if (listener == null) return;
+              ((LocationManager) getSystemService(LOCATION_SERVICE)).removeUpdates(listener);
+              listener = null;
+            }
+
+            private void send(Location l) {
+              js("onLocation(" + l.getLatitude() + "," + l.getLongitude() + ")");
+            }
+
+            private void js(String code) {
+              web.evaluateJavascript(code, null);
+            }
+
+            @Override protected void onDestroy() {
+              stopListening();
+              main.removeCallbacksAndMessages(null);
+              super.onDestroy();
+            }
+          }
+          END
+          cat > app/src/main/java/lk/thozhugai/app/Alarms.java <<'END'
+          package lk.thozhugai.app;
+
+          import android.app.AlarmManager;
+          import android.app.PendingIntent;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.os.Build;
+          import org.json.JSONArray;
+          import org.json.JSONObject;
+
+          class Alarms {
+            private static final int MAX = 200;
+            private static final int TEST = 999;
+
+            static void save(Context c, String json) {
+              c.getSharedPreferences("adhan", 0).edit().putString("list", json).apply();
+              set(c, json);
+            }
+
+            static void restore(Context c) {
+              set(c, c.getSharedPreferences("adhan", 0).getString("list", "[]"));
+            }
+
+            static void test(Context c) {
+              one(c, TEST, System.currentTimeMillis() + 10000, "சோதனை");
+            }
+
+            static boolean canExact(Context c) {
+              return Build.VERSION.SDK_INT < 31
+                  || ((AlarmManager) c.getSystemService(Context.ALARM_SERVICE)).canScheduleExactAlarms();
+            }
+
+            private static PendingIntent intent(Context c, int id, String name) {
+              Intent i = new Intent(c, AlarmReceiver.class).putExtra("name", name);
+              return PendingIntent.getBroadcast(c, id, i,
+                  PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            }
+
+            private static void one(Context c, int id, long at, String name) {
+              AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+              PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class),
+                  PendingIntent.FLAG_IMMUTABLE);
+              try {
+                am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, open), intent(c, id, name));
+              } catch (SecurityException e) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent(c, id, name));
+              }
+            }
+
+            private static void set(Context c, String json) {
+              AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+              for (int i = 0; i < MAX; i++) am.cancel(intent(c, i, ""));
+              try {
+                JSONArray a = new JSONArray(json);
+                for (int i = 0; i < a.length() && i < MAX; i++) {
+                  JSONObject o = a.getJSONObject(i);
+                  if (o.getLong("at") > System.currentTimeMillis()) {
+                    one(c, i, o.getLong("at"), o.getString("name"));
+                  }
+                }
+              } catch (Exception ignored) {}
+            }
+          }
+          END
+          cat > app/src/main/java/lk/thozhugai/app/AlarmReceiver.java <<'END'
+          package lk.thozhugai.app;
+
+          import android.app.Notification;
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+
+          public class AlarmReceiver extends BroadcastReceiver {
+            @Override public void onReceive(Context c, Intent i) {
+              String name = i.getStringExtra("name");
+              try {
+                c.startForegroundService(new Intent(c, AdhanService.class).putExtra("name", name));
+              } catch (RuntimeException e) {
+                NotificationManager nm = c.getSystemService(NotificationManager.class);
+                nm.createNotificationChannel(new NotificationChannel("reminder", "தொழுகை நினைவூட்டல்",
+                    NotificationManager.IMPORTANCE_HIGH));
+                nm.notify(2, new Notification.Builder(c, "reminder")
+                    .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                    .setContentTitle(name + " தொழுகை நேரம்")
+                    .setAutoCancel(true)
+                    .build());
+              }
+            }
+          }
+          END
+          cat > app/src/main/java/lk/thozhugai/app/BootReceiver.java <<'END'
+          package lk.thozhugai.app;
+
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+
+          public class BootReceiver extends BroadcastReceiver {
+            @Override public void onReceive(Context c, Intent i) {
+              Alarms.restore(c);
+            }
+          }
+          END
+          cat > app/src/main/java/lk/thozhugai/app/AdhanService.java <<'END'
+          package lk.thozhugai.app;
+
+          import android.app.Notification;
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.app.PendingIntent;
+          import android.app.Service;
+          import android.content.Intent;
+          import android.media.AudioAttributes;
+          import android.media.MediaPlayer;
+          import android.media.RingtoneManager;
+          import android.net.Uri;
+          import android.os.Handler;
+          import android.os.IBinder;
+          import android.os.Looper;
+          import android.os.PowerManager;
+
+          public class AdhanService extends Service {
+            private MediaPlayer player;
+            private final Handler handler = new Handler(Looper.getMainLooper());
+
+            @Override public IBinder onBind(Intent i) { return null; }
+
+            @Override public int onStartCommand(Intent i, int flags, int startId) {
+              if (i == null || "stop".equals(i.getAction())) {
+                stopSelf();
+                return START_NOT_STICKY;
+              }
+              NotificationManager nm = getSystemService(NotificationManager.class);
+              NotificationChannel ch = new NotificationChannel("adhan", "அதான்", NotificationManager.IMPORTANCE_HIGH);
+              ch.setSound(null, null);
+              nm.createNotificationChannel(ch);
+              PendingIntent stop = PendingIntent.getService(this, 1,
+                  new Intent(this, AdhanService.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
+              Notification n = new Notification.Builder(this, "adhan")
+                  .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                  .setContentTitle(i.getStringExtra("name") + " தொழுகை நேரம்")
+                  .setContentText("நிறுத்த இங்கே தொடவும்")
+                  .setContentIntent(stop)
+                  .setDeleteIntent(stop)
+                  .addAction(new Notification.Action.Builder(null, "நிறுத்து", stop).build())
+                  .build();
+              startForeground(1, n);
+              play();
+              return START_NOT_STICKY;
+            }
+
+            private void play() {
+              release();
+              int id = getResources().getIdentifier("adhan", "raw", getPackageName());
+              Uri uri = id != 0
+                  ? Uri.parse("android.resource://" + getPackageName() + "/" + id)
+                  : RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+              try {
+                player = new MediaPlayer();
+                player.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM).build());
+                player.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
+                player.setDataSource(this, uri);
+                player.setOnCompletionListener(p -> stopSelf());
+                player.prepare();
+                player.start();
+                handler.removeCallbacksAndMessages(null);
+                handler.postDelayed(this::stopSelf, id != 0 ? 360000 : 30000);
+              } catch (Exception e) {
+                stopSelf();
+              }
+            }
+
+            private void release() {
+              if (player != null) { player.release(); player = null; }
+            }
+
+            @Override public void onDestroy() {
+              handler.removeCallbacksAndMessages(null);
+              release();
+              super.onDestroy();
+            }
+          }
+          END
+      - name: Build signed APK and AAB
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Add KEYSTORE_BASE64 and KEYSTORE_PASSWORD in Settings > Secrets and variables > Actions"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/upload.jks
+          gradle -p android assembleRelease bundleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thozhugai-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thozhugai-playstore-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
