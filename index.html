@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="ta">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+<title>தொழுகை நேரம்</title>
+<meta name="claude:search" content="Islamic prayer times and Hijri calendar app in Tamil for Sri Lankan and other cities. Shows today's prayer times, a countdown to the next prayer, Qibla bearing, an Islamic month calendar with key dates, and adjustable calculation settings.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;600;800&display=swap">
+<style>
+/* Layout: phone app, sky header with sun arc, three tabs */
+:root{--bg:#eef3f1;--card:#fff;--fg:#10261f;--mut:#5b7169;--line:#d5e0dc;--accent:#0f766e;--on:#fff;--sky:#0c3b3a;--skyfg:#eafaf4;--sun:#f4c259}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#081513;--card:#10211e;--fg:#e4f1ec;--mut:#8fa9a0;--line:#21403a;--accent:#4fc4b4;--on:#04201c;--sky:#0e2c2b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#081513;--card:#10211e;--fg:#e4f1ec;--mut:#8fa9a0;--line:#21403a;--accent:#4fc4b4;--on:#04201c;--sky:#0e2c2b;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 "Noto Sans Tamil",system-ui,sans-serif}
+main{max-width:460px;margin:0 auto;padding-block:12px 24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+*{box-sizing:border-box}
+.sky{background:var(--sky);color:var(--skyfg);border-radius:20px;padding:16px;text-align:center}
+.sky .row{display:flex;justify-content:space-between;gap:8px;font-size:13px;text-align:left}
+.sky svg{width:100%;display:block}
+.count{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums}
+button,select,input{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:42px;padding:4px 10px}
+html,body{max-width:100%;overflow-x:hidden}
+.bar{display:flex;align-items:center;gap:12px;padding:8px max(16px,env(safe-area-inset-left,0px));max-width:460px;margin:0 auto}
+#drawer{position:fixed;inset:0 auto 0 0;width:min(78vw,300px);background:var(--card);border-right:1px solid var(--line);padding:20px 12px;display:flex;flex-direction:column;gap:6px;transform:translateX(-101%);visibility:hidden;transition:.2s;z-index:20}
+#drawer.open{transform:none;visibility:visible}
+#drawer button{display:flex;gap:12px;align-items:center;text-align:left;border:0;font-weight:600}
+#drawer button[aria-current="page"]{background:var(--accent);color:var(--on)}
+#shade{position:fixed;inset:0;background:#0008;z-index:19}
+#exact{margin:10px 0}
+.p span:first-child{display:flex;align-items:center;gap:10px;min-width:0}
+.p svg,#drawer svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+footer{text-align:center;color:var(--mut);font-size:13px;margin-top:24px}
+.list{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.p{display:flex;justify-content:space-between;gap:8px;padding:12px 14px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.p:first-child{border-top:0}
+.p.next{background:var(--accent);color:var(--on);font-weight:800}
+.p.minor{color:var(--mut)}
+.p.next.minor{color:var(--on)}
+.mhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;text-align:center}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.dow{font-size:12px;color:var(--mut)}
+.d{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:4px 0;font-weight:600;line-height:1.25}
+.d small{display:block;font-weight:400;font-size:10px;color:var(--mut)}
+.d.ev{border:2px solid var(--sun)}
+.d.today{background:var(--accent);color:var(--on)}
+.d.today small{color:var(--on)}
+h2{font-size:15px;margin:16px 0 8px}
+.read{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
+.read h2{margin:0 0 8px;color:var(--accent)}
+.ar{font-size:23px;line-height:2;text-align:right;margin:0 0 8px}
+.read p{margin:0 0 8px;overflow-wrap:anywhere}
+.ctl{display:flex;gap:8px}.ctl button{flex:1}
+#dial{width:100%;max-width:300px;display:block;margin:8px auto}
+#qstat{text-align:center;font-weight:800;color:var(--accent)}
+label{display:block;margin:10px 0 4px;font-weight:600}
+.full{width:100%}
+.two{display:flex;gap:8px}.two>*{flex:1;min-width:0;width:100%}
+.note{color:var(--mut);font-size:13px}
+</style>
+<header class="bar"><button id="menu" aria-label="Menu" aria-expanded="false">☰</button><b id="title">தொழுகை நேரம்</b></header>
+<div id="shade" hidden></div>
+<nav id="drawer" aria-label="Menu"><b>தொழுகை நேரம்</b></nav>
+<main>
+<section class="sky" id="sky">
+ <div class="row"><span id="city"></span><span id="dates" style="text-align:right"></span></div>
+ <svg viewBox="0 0 320 100" aria-hidden="true">
+  <path d="M20 88 A140 74 0 0 1 300 88" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="2" stroke-dasharray="3 5"/>
+  <line x1="8" x2="312" y1="88" y2="88" stroke="currentColor" stroke-opacity=".4"/>
+  <circle id="orb" r="10" fill="#f4c259"/>
+ </svg>
+ <div id="nextName"></div><div class="count" id="count"></div>
+</section>
+<section id="times"><button id="exact" class="full" hidden>⏰ அதான் சரியான நேரத்தில் ஒலிக்க அனுமதி கொடுங்கள்</button><div class="list" id="list"></div><p class="note" id="qibla"></p>
+ <article class="read" id="hadith"><h2>ஹதீஸ்</h2><p class="tx">ஏற்றுகிறது…</p><p class="note ref"></p></article>
+</section>
+<section id="qib" hidden>
+ <p id="qstat" role="status">போனைத் தரையோடு சமமாகப் பிடியுங்கள்</p>
+ <svg id="dial" viewBox="0 0 200 200" aria-label="கிப்லா திசைகாட்டி">
+  <path d="M100 2 L92 14 L108 14 Z" fill="currentColor"/>
+  <g id="rose"><circle cx="100" cy="100" r="82" fill="none" stroke="currentColor" stroke-width="2"/>
+   <g fill="currentColor" font-size="13" text-anchor="middle"><text x="100" y="34">N</text><text x="171" y="105">E</text><text x="100" y="177">S</text><text x="29" y="105">W</text></g>
+   <g id="needle"><path d="M100 100 L100 46" stroke="#f4c259" stroke-width="6"/><text x="100" y="44" font-size="22" text-anchor="middle">🕋</text></g>
+   <circle cx="100" cy="100" r="6" fill="#f4c259"/></g>
+ </svg>
+ <p class="note" id="qinfo"></p>
+ <p class="note">காந்தம், உலோகம், மின்சாதனங்களிலிருந்து விலகி நில்லுங்கள். திசை தவறாகத் தெரிந்தால் போனை 8 வடிவில் சில முறை அசையுங்கள்.</p>
+</section>
+<section id="cal" hidden>
+ <div class="mhead"><button id="prev" aria-label="முந்தைய மாதம்">‹</button><div id="mtitle"></div><button id="nextM" aria-label="அடுத்த மாதம்">›</button></div>
+ <div class="grid" id="grid"></div>
+ <h2>வரவிருக்கும் முக்கிய நாட்கள்</h2><div class="list" id="events"></div>
+ <p class="note">தேதிகள் உம்முல் குரா கணிப்பின்படி. பிறை பார்த்த அறிவிப்புக்கு ஏற்ப “அமைப்பு” பகுதியில் ±2 நாள் திருத்தலாம்.</p>
+</section>
+<section id="set" hidden>
+ <label for="theme">தோற்றம்</label><select id="theme" class="full"><option value="auto">Phone அமைப்பின்படி</option><option value="light">Light mode</option><option value="dark">Dark mode</option></select>
+ <label for="loc">ஊர்</label><select id="loc" class="full"></select>
+ <div id="custom" hidden>
+  <label>Latitude, Longitude, UTC offset</label>
+  <div class="two"><input id="lat" type="number" step="any" aria-label="Latitude"><input id="lng" type="number" step="any" aria-label="Longitude"><input id="tz" type="number" step="0.25" aria-label="UTC offset"></div>
+ </div>
+ <div id="native" hidden>
+  <button id="gps" class="full" style="margin-top:8px">📍 GPS மூலம் என் இடத்தைக் கண்டறி</button>
+  <p class="note" id="gpsMsg" role="status"></p>
+  <h2>அதான் அறிவிப்பு</h2><div id="alerts"></div>
+  <button id="test" class="full">10 வினாடியில் அதானைச் சோதி</button>
+  <p class="note">அடுத்த 30 நாட்களுக்கு அறிவிப்புகள் அமைக்கப்படும். மாதம் ஒருமுறையாவது app ஐத் திறக்கவும்.</p>
+ </div>
+ <label for="method">கணிப்பு முறை</label>
+ <select id="method" class="full"><option value="karachi">Karachi (18° / 18°)</option><option value="mwl">Muslim World League (18° / 17°)</option><option value="isna">ISNA (15° / 15°)</option><option value="makkah">Umm al-Qura (18.5° / 90 நிமிடம்)</option></select>
+ <label for="asr">அஸர்</label><select id="asr" class="full"><option value="1">ஷாஃபி, மாலிகி, ஹன்பலி</option><option value="2">ஹனஃபி</option></select>
+ <label for="adj">ஹிஜ்ரி தேதி திருத்தம்</label><select id="adj" class="full"><option>-2</option><option>-1</option><option>0</option><option>1</option><option>2</option></select>
+ <label>நிமிடத் திருத்தம் (உள்ளூர் பள்ளிவாசல் அட்டவணைக்கு)</label><div id="offs"></div>
+ <p class="note">அமைப்புகள் இந்தப் போனிலேயே சேமிக்கப்படும்.</p>
+ <p class="note">ஹதீஸ்கள்: HadeethEnc.com</p>
+</section>
+<footer>Powered by <b>Fasco (Pvt) Ltd</b></footer>
+</main>
+<script>
+const CITIES={"கொழும்பு":[6.9271,79.8612,5.5],"கண்டி":[7.2906,80.6337,5.5],"காலி":[6.0535,80.221,5.5],"புத்தளம்":[8.0362,79.8283,5.5],"குருநாகல்":[7.4863,80.3623,5.5],"அனுராதபுரம்":[8.3114,80.4037,5.5],"யாழ்ப்பாணம்":[9.6615,80.0255,5.5],"மன்னார்":[8.981,79.9044,5.5],"திருகோணமலை":[8.5874,81.2152,5.5],"மட்டக்களப்பு":[7.731,81.6747,5.5],"கல்முனை":[7.4093,81.8347,5.5],"சென்னை":[13.0827,80.2707,5.5],"மக்கா":[21.4225,39.8262,3],"டோஹா":[25.2854,51.531,3],"துபாய்":[25.2048,55.2708,4],"ரியாத்":[24.7136,46.6753,3]};
+const icon=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const SUN="M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19";
+const ICONS=["M3 19h18M7 19a5 5 0 0110 0M12 4v2M5 8l1.5 1.5M19 8l-1.5 1.5","M3 19h18M7 19a5 5 0 0110 0M12 10V3M9 6l3-3 3 3",SUN,"M9 6a3 3 0 100 6 3 3 0 000-6zM9 2v1M3 9h1M5 5l.7.7M13 5l-.7.7M10 20h8a3 3 0 000-6 5 5 0 00-9-1 3.5 3.5 0 001 7z","M3 19h18M7 19a5 5 0 0110 0M12 3v7M9 7l3 3 3-3","M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z"];
+const NAMES=["ஃபஜ்ர்","சூரிய உதயம்","ளுஹர்","அஸர்","மஃரிப்","இஷா"];
+const HM=["முஹர்ரம்","ஸஃபர்","ரபீஉல் அவ்வல்","ரபீஉல் ஆகிர்","ஜுமாதல் ஊலா","ஜுமாதல் ஆகிரா","ரஜப்","ஷஃபான்","ரமளான்","ஷவ்வால்","துல் கஃதா","துல் ஹிஜ்ஜா"];
+const GM=["ஜன","பிப்","மார்","ஏப்","மே","ஜூன்","ஜூலை","ஆக","செப்","அக்","நவ","டிச"];
+const METHODS={karachi:[18,18],mwl:[18,17],isna:[15,15],makkah:[18.5,null]};
+let S={loc:"கொழும்பு",lat:6.9271,lng:79.8612,tz:5.5,method:"karachi",asr:"1",adj:"0",offs:[0,0,0,0,0,0]};
+try{Object.assign(S,JSON.parse(localStorage.getItem("pt")||"{}"))}catch(e){}
+const save=()=>{try{localStorage.setItem("pt",JSON.stringify(S))}catch(e){}schedule()};
+const R=Math.PI/180,sin=d=>Math.sin(d*R),cos=d=>Math.cos(d*R),tan=d=>Math.tan(d*R),fix=(a,b)=>((a%b)+b)%b;
+const place=()=>S.loc==="custom"||S.loc==="gps"?[+S.lat,+S.lng,+S.tz]:CITIES[S.loc]||CITIES["கொழும்பு"];
+function sun(jd){const D=jd-2451545,g=fix(357.529+.98560028*D,360),q=fix(280.459+.98564736*D,360),L=fix(q+1.915*sin(g)+.02*sin(2*g),360),e=23.439-.00000036*D;
+ const ra=fix(Math.atan2(cos(e)*sin(L),cos(L))/R/15,24);return{dec:Math.asin(sin(e)*sin(L))/R,eqt:q/15-ra}}
+// day = UTC midnight ms of the local calendar date; returns hours in local time
+function times(day){const[lat,lng,tz]=place(),jd=day/864e5+2440587.5-lng/360;
+ const mid=t=>fix(12-sun(jd+t).eqt,24);
+ const at=(ang,t,before)=>{const d=sun(jd+t).dec,x=(-sin(ang)-sin(d)*sin(lat))/(cos(d)*cos(lat)),h=Math.acos(Math.max(-1,Math.min(1,x)))/R/15;return mid(t)+(before?-h:h)};
+ const asr=t=>{const d=sun(jd+t).dec;return at(-Math.atan(1/(+S.asr+tan(Math.abs(lat-d))))/R,t,false)};
+ const[fa,ia]=METHODS[S.method]||METHODS.karachi;
+ const maghrib=at(.833,.75,false);
+ const r=[at(fa,.21,true),at(.833,.25,true),mid(.5),asr(.54),maghrib,ia===null?maghrib+1.5:at(ia,.75,false)];
+ return r.map((h,i)=>h+tz-lng/15+(+S.offs[i]||0)/60)}
+const fmt=h=>{const m=fix(Math.round(h*60),1440),H=Math.floor(m/60);return(H%12||12)+":"+String(m%60).padStart(2,"0")+(H<12?" AM":" PM")};
+const hf=new Intl.DateTimeFormat("en-US-u-ca-islamic-umalqura-nu-latn",{timeZone:"UTC",day:"numeric",month:"numeric",year:"numeric"});
+function hijri(day){const o={};hf.formatToParts(new Date(day+(+S.adj)*864e5+432e5)).forEach(p=>o[p.type]=parseInt(p.value,10));return{d:o.day,m:o.month,y:o.year}}
+function eventName(h){const k=h.m+"-"+h.d;return{"1-1":"ஹிஜ்ரி புத்தாண்டு","1-9":"தாஸூஆ நோன்பு","1-10":"ஆஷூரா","3-12":"ரபீஉல் அவ்வல் 12 (மீலாத்)","9-1":"ரமளான் ஆரம்பம்","9-21":"ரமளான் கடைசிப் பத்து","10-1":"நோன்புப் பெருநாள்","12-1":"துல் ஹிஜ்ஜா ஆரம்பம்","12-9":"அரஃபா நாள்","12-10":"ஹஜ்ஜுப் பெருநாள்"}[k]||""}
+const $=id=>document.getElementById(id);
+const nowLocal=()=>Date.now()+place()[2]*36e5;
+const today=()=>Math.floor(nowLocal()/864e5)*864e5;
+const gdate=day=>{const d=new Date(day);return d.getUTCDate()+" "+GM[d.getUTCMonth()]+" "+d.getUTCFullYear()};
+function tick(){const n=nowLocal(),day=today(),h=(n-day)/36e5,t=times(day),hj=hijri(day);
+ let i=t.findIndex((x,k)=>k!==1&&x>h),target,name;
+ if(i<0){i=0;target=times(day+864e5)[0]+24}else target=t[i];
+ name=NAMES[i];const s=Math.max(0,Math.round((target-h)*3600));
+ $("city").textContent=S.loc==="custom"?"சொந்த இடம்":S.loc==="gps"?"என் இடம் (GPS)":S.loc;
+ $("dates").textContent=hj.d+" "+HM[hj.m-1]+" "+hj.y+" • "+gdate(day);
+ $("nextName").textContent="அடுத்தது: "+name+" "+fmt(target);
+ $("count").textContent=[s/3600,s%3600/60,s%60].map(v=>String(Math.floor(v)).padStart(2,"0")).join(":");
+ const isDay=h>=t[1]&&h<t[4],f=isDay?(h-t[1])/(t[4]-t[1]):fix(h-t[4],24)/fix(t[1]-t[4],24),a=Math.PI*(1-f);
+ $("orb").setAttribute("cx",160+140*Math.cos(a));$("orb").setAttribute("cy",88-74*Math.sin(a));$("orb").setAttribute("fill",isDay?"#f4c259":"#cfe3ff");
+ $("list").innerHTML=t.map((x,k)=>`<div class="p${k===i?" next":""}${k===1?" minor":""}"><span>${icon(ICONS[k])}${NAMES[k]}</span><span>${fmt(x)}</span></div>`).join("");
+ const[la,ln]=place(),dl=39.8262-ln,q=fix(Math.atan2(sin(dl),cos(la)*tan(21.4225)-sin(la)*cos(dl))/R,360);
+ $("qibla").textContent="கிப்லா: வடக்கிலிருந்து கடிகாரத் திசையில் "+Math.round(q)+"°"}
+let offset=0;
+function monthStart(off){let d=today();d-=(hijri(d).d-1)*864e5;
+ for(let k=0;k<Math.abs(off);k++){d+=(off>0?32:-1)*864e5;d-=(hijri(d).d-1)*864e5}return d}
+function cal(){const start=monthStart(offset),h=hijri(start),td=today();
+ let html=["ஞா","தி","செ","பு","வி","வெ","ச"].map(x=>`<div class="dow">${x}</div>`).join("")+"<div></div>".repeat(new Date(start).getUTCDay());
+ let end=start;
+ for(let d=start;hijri(d).m===h.m&&d<start+31*864e5;d+=864e5){const x=hijri(d),g=new Date(d);end=d;
+  html+=`<div class="d${d===td?" today":""}${eventName(x)?" ev":""}">${x.d}<small>${g.getUTCDate()} ${GM[g.getUTCMonth()]}</small></div>`}
+ $("grid").innerHTML=html;
+ $("mtitle").innerHTML=`<b>${HM[h.m-1]} ${h.y}</b><br><span class="note">${gdate(start)} – ${gdate(end)}</span>`;
+ const list=[];for(let d=td;d<td+385*864e5&&list.length<5;d+=864e5){const x=hijri(d),n=eventName(x);
+  if(n)list.push(`<div class="p"><span>${n}</span><span style="white-space:nowrap">${gdate(d)}</span></div>`)}
+ $("events").innerHTML=list.join("")}
+const sel=$("loc");Object.keys(CITIES).forEach(c=>sel.add(new Option(c,c)));sel.add(new Option("வேறு இடம் (கைமுறை)","custom"));sel.add(new Option("என் இடம் (GPS)","gps"));
+["loc","method","asr","adj","lat","lng","tz"].forEach(k=>{$(k).value=S[k];$(k).addEventListener("change",()=>{S[k]=$(k).value;$("custom").hidden=S.loc!=="custom";save();tick();cal()})});
+$("custom").hidden=S.loc!=="custom";
+NAMES.forEach((n,i)=>{const r=document.createElement("div");r.className="two";r.style.marginBottom="6px";r.innerHTML=`<span style="align-self:center">${n}</span><input type="number" id="o${i}" aria-label="${n}">`;$("offs").append(r);const e=$("o"+i);e.value=S.offs[i];e.addEventListener("change",()=>{S.offs[i]=+e.value||0;save();tick()})});
+const drawer=$("drawer"),openNav=o=>{drawer.classList.toggle("open",o);$("shade").hidden=!o;$("menu").setAttribute("aria-expanded",o)};
+function go(id,label){["times","cal","qib","set"].forEach(p=>$(p).hidden=p!==id);$("sky").hidden=id!=="times";$("title").textContent=label;
+ drawer.querySelectorAll("button").forEach(b=>b.dataset.t===id?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
+ openNav(false);scrollTo(0,0);compass(id==="qib")}
+[["times","தொழுகை",SUN],["cal","நாட்காட்டி","M4 6h16v14H4zM4 10h16M8 3v5M16 3v5"],["qib","கிப்லா","M12 3a9 9 0 100 18 9 9 0 000-18zM15.5 8.5l-2 5-5 2 2-5z"],["set","அமைப்பு","M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4"]].forEach(([id,label,d])=>{
+ const b=document.createElement("button");b.dataset.t=id;b.innerHTML=icon(d)+label;b.onclick=()=>go(id,label);if(id==="times")b.setAttribute("aria-current","page");drawer.append(b)});
+$("menu").onclick=()=>openNav(!drawer.classList.contains("open"));$("shade").onclick=()=>openNav(false);
+$("prev").onclick=()=>{offset--;cal()};$("nextM").onclick=()=>{offset++;cal()};
+if(!S.alerts)S.alerts=[true,false,true,true,true,true];
+function schedule(){if(!window.Android)return;const tz=place()[2],list=[];
+ for(let n=0;n<30;n++){const day=today()+n*864e5;times(day).forEach((h,i)=>{const at=Math.round(day+(h-tz)*36e5);
+  if(i!==1&&S.alerts[i]&&at>Date.now())list.push({at,name:NAMES[i]})})}
+ Android.schedule(JSON.stringify(list))}
+window.onLocation=(lat,lng)=>{S.loc="gps";S.lat=lat;S.lng=lng;S.tz=-new Date().getTimezoneOffset()/60;
+ ["loc","lat","lng","tz"].forEach(k=>$(k).value=S[k]);$("custom").hidden=true;save();tick();cal();
+ $("gpsMsg").textContent="இடம் கண்டறியப்பட்டது: "+lat.toFixed(3)+", "+lng.toFixed(3)};
+window.onLocationError=()=>{$("gpsMsg").textContent="இடத்தைக் கண்டறிய முடியவில்லை. GPS ஐ இயக்கி, location அனுமதி கொடுத்து மீண்டும் முயலவும்."};
+function theme(){const v=S.theme||"auto";
+ const dark=v==="dark"||(v==="auto"&&(window.Android?Android.isDark():matchMedia("(prefers-color-scheme: dark)").matches));
+ document.documentElement.dataset.theme=dark?"dark":"light";if(window.Android)Android.setDark(dark)}
+$("theme").value=S.theme||"auto";$("theme").onchange=()=>{S.theme=$("theme").value;save();theme()};theme();
+
+function bearing(){const[la,ln]=place(),dl=39.8262-ln;return fix(Math.atan2(sin(dl),cos(la)*tan(21.4225)-sin(la)*cos(dl))/R,360)}
+let compassOn=false,gotHeading=false,target=0,shown=0,raf=0,low=false,aligned=false;
+window.onHeading=(h,l)=>{if(!compassOn)return;if(!gotHeading){shown=h;gotHeading=true}target=h;low=l};
+function frame(){if(!compassOn)return;
+ if(gotHeading){shown=fix(shown+(fix(target-shown+180,360)-180)*.18,360);
+  $("rose").setAttribute("transform","rotate("+(-shown).toFixed(2)+" 100 100)");
+  const diff=fix(bearing()-shown+180,360)-180;aligned=Math.abs(diff)<(aligned?7:4);
+  const msg=low?"துல்லியம் குறைவு. போனை 8 வடிவில் அசையுங்கள்":aligned?"✓ இதுவே கிப்லா திசை":(diff>0?"வலப்புறம் ":"இடப்புறம் ")+Math.round(Math.abs(diff))+"° திரும்புங்கள்";
+  if($("qstat").textContent!==msg)$("qstat").textContent=msg}
+ raf=requestAnimationFrame(frame)}
+const webHeading=e=>{if(e.absolute&&e.alpha!==null)onHeading(fix(360-e.alpha,360),false)};
+function compass(on){if(on===compassOn)return;compassOn=on;const[la,ln]=place(),q=bearing();
+ $("needle").setAttribute("transform","rotate("+q+" 100 100)");
+ $("qinfo").textContent="கிப்லா: வடக்கிலிருந்து "+Math.round(q)+"°. உங்கள் இடத்தை “அமைப்பு” பகுதியில் சரிபாருங்கள்.";
+ if(window.Android)Android.compass(on,la,ln);
+ else window[(on?"add":"remove")+"EventListener"]("deviceorientationabsolute",webHeading);
+ cancelAnimationFrame(raf);if(on){gotHeading=false;raf=requestAnimationFrame(frame);setTimeout(()=>{if(compassOn&&!gotHeading)$("qstat").textContent="இந்தச் சாதனத்தில் திசைகாட்டி sensor கிடைக்கவில்லை"},3000)}}
+
+const getJSON=async u=>{const r=await fetch(u);if(!r.ok)throw new Error(r.status);return r.json()};
+const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||"[]");localStorage.setItem(k,JSON.stringify(v))}catch(e){}return[]};
+let queue=[],cats,hi=0,cache=store("h2");
+async function fill(){const base="https://hadeethenc.com/api/v1/";
+ cats=cats||await getJSON(base+"categories/roots/?language=ta");
+ for(let t=0;t<6&&!queue.length;t++){const c=cats[Math.floor(Math.random()*cats.length)];
+  const pages=Math.max(1,Math.ceil((+c.hadeeths_count||1)/20));
+  const l=await getJSON(base+"hadeeths/list/?language=ta&per_page=20&category_id="+c.id+"&page="+(1+Math.floor(Math.random()*pages)));
+  if(!l.data.length)continue;
+  const all=await getJSON(base+"hadeeths/multiple/?language=ta&ids="+l.data.map(x=>x.id).join(","));
+  queue=all.filter(h=>h.hadeeth&&h.hadeeth.length<=SHORT).map(h=>({tx:h.hadeeth,ref:[h.attribution,h.grade,"HadeethEnc.com"].filter(Boolean).join(" • ")}))}}
+const SHORT=300;
+async function nextHadith(){const el=$("hadith");let x;
+ if(!document.hidden&&!$("times").hidden||!el.dataset.shown){
+  try{if(!queue.length)await fill();x=queue.shift();if(x){cache.push(x);cache=cache.slice(-40);store("h2",cache)}}catch(e){}
+  if(!x&&cache.length)x=cache[hi++%cache.length];
+  el.querySelector(".tx").textContent=x?x.tx:"ஹதீஸ்களைப் பெற இணைய இணைப்பு தேவை.";
+  el.querySelector(".ref").textContent=x?x.ref:"";if(x)el.dataset.shown=1}
+ setTimeout(nextHadith,x&&x.tx.length>150?40000:25000)}
+nextHadith();
+
+window.onExact=()=>{if(window.Android)$("exact").hidden=Android.canExact()};
+if(window.Android){$("native").hidden=false;onExact();$("exact").onclick=()=>Android.allowExact();
+ $("gps").onclick=()=>{$("gpsMsg").textContent="தேடுகிறது…";Android.locate()};
+ $("test").onclick=()=>Android.test();
+ NAMES.forEach((n,i)=>{if(i===1)return;const l=document.createElement("label");l.innerHTML=`<input type="checkbox" style="min-height:0"> ${n}`;
+  const c=l.firstChild;c.checked=S.alerts[i];c.onchange=()=>{S.alerts[i]=c.checked;save()};$("alerts").append(l)});
+ schedule()}
+tick();cal();let lastDay=today();setInterval(()=>{tick();if(today()!==lastDay){lastDay=today();cal()}},1000);
+</script>
